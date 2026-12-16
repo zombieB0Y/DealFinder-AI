@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local runtime artifacts
+seen_listings.db
+*.db
+*.sqlite
+*.sqlite3
+failed_parse.log
+*.log
+
+# Environment & IDE
+.env
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
