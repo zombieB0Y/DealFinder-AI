@@ -70,7 +70,7 @@ def content_hash(
     condition: str = "",
     posted_at: str = "",
 ) -> str:
-    raw = f"{title or ''}|{'' if price is None else price}|{description or ''}|{condition or ''}|{posted_at or ''}|v2"
+    raw = f"{title or ''}|{'' if price is None else price}|{description or ''}|{condition or ''}|{posted_at or ''}|v3"
     return hashlib.sha1(raw.encode("utf-8", errors="ignore")).hexdigest()
 
 
@@ -249,7 +249,7 @@ class Database:
             self._conn.commit()
 
     # ---------- listings ----------
-    def upsert_listing(self, hunt_id: int, item: dict[str, Any]) -> bool:
+    def upsert_listing(self, hunt_id: int, item: dict[str, Any], replace_detail: bool = False) -> bool:
         """Insert or update a listing. Returns True if newly inserted."""
         now = time.time()
         lid = str(item["id"])
@@ -307,8 +307,14 @@ class Database:
             if price is not None and old_price is not None and price != old_price:
                 prev_price = old_price
 
-            new_desc = description if len(description) > len(existing["description"] or "") else existing["description"]
-            new_raw = raw_text if len(raw_text) > len(existing["raw_text"] or "") else existing["raw_text"]
+            new_desc = (
+                description if (replace_detail and description)
+                else (description if len(description) > len(existing["description"] or "") else existing["description"])
+            )
+            new_raw = (
+                raw_text if (replace_detail and raw_text)
+                else (raw_text if len(raw_text) > len(existing["raw_text"] or "") else existing["raw_text"])
+            )
             new_title = title if (title and (not existing["title"] or len(title) >= len(existing["title"]) and len(existing["title"]) < 8)) else existing["title"]
             new_city = existing["city"] or city
             new_url = existing["url"] or url
@@ -323,7 +329,10 @@ class Database:
                     old_images = []
             except (TypeError, ValueError):
                 old_images = []
-            new_images = images if len(images) >= len(old_images) and images else old_images
+            new_images = (
+                images if (replace_detail and images)
+                else (images if len(images) >= len(old_images) and images else old_images)
+            )
 
             self._conn.execute(
                 """UPDATE listings

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "DealFinder Sender",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Automatically sends Avito.ma and Facebook Marketplace listings you browse to your local DealFinder-AI server.",
   "permissions": ["storage", "activeTab", "scripting"],
   "host_permissions": [
@@ -9,7 +9,14 @@
     "http://localhost:8000/*"
   ],
   "background": {
+    "scripts": ["background.js"],
     "service_worker": "background.js"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "dealfinder-sender@local",
+      "strict_min_version": "109.0"
+    }
   },
   "action": {
     "default_popup": "popup.html",
@@ -19,7 +26,9 @@
     {
       "matches": [
         "https://www.avito.ma/*",
-        "https://www.facebook.com/marketplace/*"
+        "https://www.facebook.com/*",
+        "https://web.facebook.com/*",
+        "https://m.facebook.com/*"
       ],
       "js": ["content.js"],
       "run_at": "document_idle"

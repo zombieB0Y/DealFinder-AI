@@ -4,7 +4,50 @@
   let activeJobId = null;
   let jobTimer = null;
   let activeTab = "ranked";
+  let activeSource = "all";
+  let lastIngestTs = 0;
   let lastResultsData = null;
+
+  const FB_CITY_SLUGS = {
+    marrakech: "marrakech",
+    marrakesh: "marrakech",
+    casablanca: "casablanca",
+    rabat: "rabat",
+    tanger: "tangier",
+    tangier: "tangier",
+    agadir: "agadir",
+    fes: "fes",
+    "fès": "fes",
+    meknes: "meknes",
+    "meknès": "meknes",
+    oujda: "oujda",
+    kenitra: "kenitra",
+    "kénitra": "kenitra",
+    tetouan: "tetouan",
+    "tétouan": "tetouan",
+    safi: "safi",
+    mohammedia: "mohammedia",
+    "el jadida": "eljadida",
+    sale: "sale",
+    "salé": "sale",
+    temara: "temara",
+    "témara": "temara",
+  };
+
+  function buildFbMarketplaceUrl(hunt) {
+    const cityRaw = (hunt.city || "").trim().toLowerCase();
+    const slug = FB_CITY_SLUGS[cityRaw] || "";
+    const base = slug
+      ? `https://www.facebook.com/marketplace/${slug}/search/`
+      : "https://www.facebook.com/marketplace/search/";
+    const params = new URLSearchParams();
+    params.set("query", (hunt.keywords || hunt.query || "").trim());
+    if (hunt.budget_max && hunt.budget_max > 0) {
+      params.set("maxPrice", String(Math.round(hunt.budget_max * 2)));
+    }
+    params.set("sortBy", "creation_time_descend");
+    return `${base}?${params.toString()}`;
+  }
 
   const $ = (id) => document.getElementById(id);
 
@@ -99,8 +142,16 @@
 
       if (s.last_ingest) {
         $("ingest-pill").textContent = `Last ingest: ${s.last_ingest.source} (${s.last_ingest.received}) ${timeAgo(s.last_ingest.ts)}`;
+        if (s.last_ingest.ts && s.last_ingest.ts > lastIngestTs) {
+          const isFirst = lastIngestTs === 0;
+          lastIngestTs = s.last_ingest.ts;
+          if (!isFirst && activeHuntId) {
+            await loadResults(activeHuntId);
+            await loadHunts();
+          }
+        }
       } else {
-        $("ingest-pill").textContent = "Extension: waiting";
+        $("ingest-pill").textContent = "Extension: setup";
       }
 
       if (s.active_hunt_id && s.active_hunt_id !== activeHuntId) {
@@ -168,6 +219,7 @@
     const enabled = Boolean(hunt);
     $("btn-edit").disabled = !enabled;
     $("btn-fetch").disabled = !enabled;
+    $("btn-fb").disabled = !enabled;
     $("btn-rank").disabled = !enabled;
     $("btn-paste").disabled = !enabled;
     if (!hunt) {
@@ -188,6 +240,8 @@
   async function activateHunt(id) {
     showError("");
     showBlocked("");
+    activeSource = "all";
+    $("fb-hint").classList.add("hidden");
     await api(`/api/hunts/${id}/activate`, { method: "POST" });
     activeHuntId = id;
     await loadHunts();
@@ -458,13 +512,21 @@
     const results = data.results;
     const summary = data.summary || null;
     const counts = data.counts || {};
-    const ranked = results.filter((r) => r.analysis !== null && r.analysis !== undefined);
-    const skipped = results.filter((r) => r.analysis === null || r.analysis === undefined);
+    const avitoCount = results.filter((r) => r.source === "avito").length;
+    const fbCount = results.filter((r) => r.source === "facebook").length;
+
+    const bySource =
+      activeSource === "all" ? results : results.filter((r) => r.source === activeSource);
+    const ranked = bySource.filter((r) => r.analysis !== null && r.analysis !== undefined);
+    const skipped = bySource.filter((r) => r.analysis === null || r.analysis === undefined);
 
     tabsBar.classList.remove("hidden");
     $("tab-ranked").textContent = `Ranked (${ranked.length})`;
     $("tab-skipped").textContent = `Skipped / Unanalysed (${skipped.length})`;
-    $("tab-all").textContent = `All (${results.length})`;
+    $("tab-all").textContent = `All (${bySource.length})`;
+    $("src-all").textContent = `All sources (${results.length})`;
+    $("src-avito").textContent = `Avito (${avitoCount})`;
+    $("src-facebook").textContent = `Facebook (${fbCount})`;
 
     for (const [id, tabName] of [
       ["tab-ranked", "ranked"],
@@ -472,6 +534,13 @@
       ["tab-all", "all"],
     ]) {
       $(id).classList.toggle("active", activeTab === tabName);
+    }
+    for (const [id, srcName] of [
+      ["src-all", "all"],
+      ["src-avito", "avito"],
+      ["src-facebook", "facebook"],
+    ]) {
+      $(id).classList.toggle("active", activeSource === srcName);
     }
 
     const overBudget = counts.over_budget || 0;
@@ -482,7 +551,7 @@
       tipEl.classList.add("hidden");
     }
 
-    const visible = activeTab === "ranked" ? ranked : activeTab === "skipped" ? skipped : results;
+    const visible = activeTab === "ranked" ? ranked : activeTab === "skipped" ? skipped : bySource;
     if (!visible.length) {
       $("results-empty").classList.remove("hidden");
       $("results-empty").textContent =
@@ -597,6 +666,35 @@
     }
   });
 
+  $("btn-fb").addEventListener("click", () => {
+    if (!activeHuntData) return;
+    const url = buildFbMarketplaceUrl(activeHuntData);
+    window.open(url, "_blank", "noopener");
+    const hint = $("fb-hint");
+    hint.textContent =
+      "Opened Facebook Marketplace filtered to your keywords and 200% budget. Scroll results or click listings you like — DealFinder Sender streams them here automatically (click 'Extension' in the top bar if you haven't loaded it yet).";
+    hint.classList.remove("hidden");
+  });
+
+  const openExt = () => $("ext-modal").classList.remove("hidden");
+  const closeExt = () => $("ext-modal").classList.add("hidden");
+  $("ingest-pill").addEventListener("click", openExt);
+  $("ext-close").addEventListener("click", closeExt);
+  $("ext-done").addEventListener("click", closeExt);
+  $("ext-modal").addEventListener("click", (e) => {
+    if (e.target === $("ext-modal")) closeExt();
+  });
+  $("ext-copy").addEventListener("click", async () => {
+    const inp = $("ext-path");
+    try {
+      await navigator.clipboard.writeText(inp.value);
+      $("ext-copy").textContent = "Copied!";
+      setTimeout(() => { $("ext-copy").textContent = "Copy"; }, 1500);
+    } catch {
+      inp.select();
+    }
+  });
+
   $("btn-rank").addEventListener("click", async () => {
     if (!activeHuntId) return;
     showError("");
@@ -686,6 +784,17 @@
   ]) {
     $(id).addEventListener("click", () => {
       activeTab = tabName;
+      renderResultsView();
+    });
+  }
+
+  for (const [id, srcName] of [
+    ["src-all", "all"],
+    ["src-avito", "avito"],
+    ["src-facebook", "facebook"],
+  ]) {
+    $(id).addEventListener("click", () => {
+      activeSource = srcName;
       renderResultsView();
     });
   }

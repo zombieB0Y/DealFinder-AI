@@ -5,7 +5,34 @@ import re
 from typing import Any
 
 from app.db import Database
-from app.textparse import detect_source, guess_city, guess_title, listing_id, parse_price
+from app.textparse import (
+    detect_source,
+    guess_city,
+    guess_title,
+    listing_id,
+    parse_condition,
+    parse_price,
+    parse_relative_posted,
+)
+
+
+FB_CUTOFF_RE = re.compile(
+    r"^\s*(?:today['’]s\s+picks|s[eé]lection\s+du\s+jour|similar\s+listings|annonces\s+similaires|"
+    r"more\s+from\s+this\s+seller|plus\s+d['’]annonces\s+de\s+ce\s+vendeur|related\s+searches|"
+    r"recherches\s+associ[eé]es|send\s+seller\s+a\s+message|envoyer\s+un\s+message\s+au\s+vendeur|"
+    r"اختيارات\s+اليوم|عمليات\s+بحث\s+ذات\s+صلة)\s*$",
+    re.I,
+)
+
+
+def clean_fb_detail_text(text: str) -> str:
+    """Strip Facebook Marketplace footer/related sections from detail text."""
+    kept: list[str] = []
+    for line in (text or "").splitlines():
+        if FB_CUTOFF_RE.match(line):
+            break
+        kept.append(line)
+    return "\n".join(kept).strip()
 
 
 def _clean_url(url: str, source: str) -> str:
@@ -38,6 +65,13 @@ def normalize_card(raw: dict[str, Any], default_source: str = "other") -> dict[s
     city = str(raw.get("city") or "").strip() or guess_city(lines)
     lid = str(raw.get("id") or "").strip() or listing_id(url, text)
     images = _clean_images(raw.get("images"))
+    condition = str(raw.get("condition") or "").strip() or parse_condition(text)
+    posted_at = str(raw.get("posted_at") or "").strip()
+    posted_label = str(raw.get("posted_label") or "").strip()
+    if not posted_at:
+        posted_at, rel_label = parse_relative_posted(text)
+        if rel_label and not posted_label:
+            posted_label = rel_label
     return {
         "id": lid,
         "source": source,
@@ -47,9 +81,9 @@ def normalize_card(raw: dict[str, Any], default_source: str = "other") -> dict[s
         "city": city,
         "description": str(raw.get("description") or "").strip(),
         "raw_text": text[:3000],
-        "posted_at": str(raw.get("posted_at") or "").strip(),
-        "posted_label": str(raw.get("posted_label") or "").strip(),
-        "condition": str(raw.get("condition") or "").strip(),
+        "posted_at": posted_at,
+        "posted_label": posted_label,
+        "condition": condition,
         "category": str(raw.get("category") or "").strip(),
         "images": images,
     }
@@ -93,10 +127,19 @@ def ingest_payload(db: Database, hunt_id: int, payload: dict[str, Any]) -> dict[
         text = str(detail.get("text") or "").strip()
         source = detect_source(url) if url else src_hint
         url = _clean_url(url, source)
+        if source == "facebook":
+            text = clean_fb_detail_text(text)
         lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
         title = str(detail.get("title") or "").strip() or guess_title(lines)
         price = parse_price(text)
         city = guess_city(lines)
+        condition = str(detail.get("condition") or "").strip() or parse_condition(text)
+        posted_at = str(detail.get("posted_at") or "").strip()
+        posted_label = str(detail.get("posted_label") or "").strip()
+        if not posted_at:
+            posted_at, rel_label = parse_relative_posted(text)
+            if rel_label and not posted_label:
+                posted_label = rel_label
         item = {
             "id": listing_id(url, text),
             "source": source,
@@ -106,14 +149,14 @@ def ingest_payload(db: Database, hunt_id: int, payload: dict[str, Any]) -> dict[
             "city": city,
             "description": text[:20000],
             "raw_text": text[:3000],
-            "posted_at": str(detail.get("posted_at") or "").strip(),
-            "posted_label": str(detail.get("posted_label") or "").strip(),
-            "condition": str(detail.get("condition") or "").strip(),
+            "posted_at": posted_at,
+            "posted_label": posted_label,
+            "condition": condition,
             "category": str(detail.get("category") or "").strip(),
             "images": _clean_images(detail.get("images")),
         }
         received += 1
-        if db.upsert_listing(hunt_id, item):
+        if db.upsert_listing(hunt_id, item, replace_detail=True):
             new_count += 1
 
     return {"received": received, "new": new_count}

@@ -103,6 +103,8 @@ input:focus, textarea:focus { border-color: var(--accent); }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn-fb { border-color: #1877f2; color: #93c5fd; background: #102038; }
+.btn-fb:hover:not(:disabled) { background: #163056; border-color: #3b82f6; }
 .full { width: 100%; margin-top: 12px; }
 
 .btn-icon {
@@ -164,6 +166,8 @@ input:focus, textarea:focus { border-color: var(--accent); }
 }
 .pill.ok { border-color: #1f6f3d; color: #7ee7a0; }
 .pill.bad { border-color: #7a262c; color: #fca5a5; }
+.pill-btn { cursor: pointer; font: inherit; font-size: 12px; }
+.pill-btn:hover { border-color: var(--accent); color: #dbeafe; }
 .provider-select {
   width: auto;
   cursor: pointer;
@@ -384,12 +388,22 @@ summary {
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .modal-card-wide { max-width: 860px; max-height: 90vh; overflow-y: auto; }
 
-.tabs-bar {
+.tabs-row {
   display: flex;
   flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
   gap: 8px;
   margin-bottom: 10px;
 }
+.tabs-bar, .source-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ext-steps { margin: 8px 0; padding-left: 20px; font-size: 13px; color: #cbd5e1; }
+.copy-row { display: flex; gap: 8px; margin: 8px 0; }
+.copy-row input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 .tab-btn {
   background: var(--panel);
   color: var(--muted);

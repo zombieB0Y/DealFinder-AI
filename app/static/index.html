@@ -63,7 +63,7 @@
           <span class="pill" id="ai-pill">AI: checking...</span>
           <span class="pill" id="hunt-pill">No active hunt</span>
           <span class="pill" id="count-pill">0 listings</span>
-          <span class="pill" id="ingest-pill">Extension: waiting</span>
+          <button type="button" class="pill pill-btn" id="ingest-pill" title="Click for Chrome extension setup">Extension: waiting</button>
         </div>
       </header>
 
@@ -71,8 +71,8 @@
         <strong>Avito blocked direct fetching with a Cloudflare "verify you are human" check.</strong>
         <p id="blocked-text"></p>
         <ol>
-          <li>Open <code>chrome://extensions</code> in Chrome and enable <strong>Developer mode</strong>.</li>
-          <li>Click <strong>Load unpacked</strong> and select the <code>extension</code> folder inside this project.</li>
+          <li><strong>Zen Browser / Firefox:</strong> open <code>about:debugging#/runtime/this-firefox</code> → <strong>Load Temporary Add-on…</strong> → select <code>extension\manifest.json</code>.</li>
+          <li><strong>Chrome / Edge:</strong> open <code>chrome://extensions</code>, enable <strong>Developer mode</strong>, click <strong>Load unpacked</strong>, and select the <code>extension</code> folder.</li>
           <li>Browse Avito.ma or Facebook Marketplace normally — listings are sent here automatically.</li>
         </ol>
       </div>
@@ -87,10 +87,12 @@
         <div class="actions">
           <button id="btn-edit" class="btn" disabled>Edit hunt</button>
           <button id="btn-fetch" class="btn" disabled>Fetch from Avito</button>
+          <button id="btn-fb" class="btn btn-fb" disabled>Search FB Marketplace</button>
           <button id="btn-rank" class="btn btn-primary" disabled>Rank with AI</button>
           <button id="btn-paste" class="btn" disabled>Paste listings</button>
         </div>
       </section>
+      <div id="fb-hint" class="budget-tip hidden"></div>
 
       <section id="job-panel" class="panel hidden">
         <div class="job-head">
@@ -106,10 +108,17 @@
       <section id="summary-card" class="panel summary-card hidden"></section>
 
       <section id="results-section">
-        <div id="results-tabs" class="tabs-bar hidden">
-          <button type="button" class="tab-btn active" data-tab="ranked" id="tab-ranked">Ranked (0)</button>
-          <button type="button" class="tab-btn" data-tab="skipped" id="tab-skipped">Skipped / Unanalysed (0)</button>
-          <button type="button" class="tab-btn" data-tab="all" id="tab-all">All (0)</button>
+        <div id="results-tabs" class="tabs-row hidden">
+          <div class="tabs-bar">
+            <button type="button" class="tab-btn active" data-tab="ranked" id="tab-ranked">Ranked (0)</button>
+            <button type="button" class="tab-btn" data-tab="skipped" id="tab-skipped">Skipped / Unanalysed (0)</button>
+            <button type="button" class="tab-btn" data-tab="all" id="tab-all">All (0)</button>
+          </div>
+          <div class="source-pills">
+            <button type="button" class="tab-btn active" data-source="all" id="src-all">All sources</button>
+            <button type="button" class="tab-btn" data-source="avito" id="src-avito">Avito (0)</button>
+            <button type="button" class="tab-btn" data-source="facebook" id="src-facebook">Facebook (0)</button>
+          </div>
         </div>
         <div id="budget-tip" class="budget-tip hidden"></div>
         <div id="results-empty" class="empty-state">
@@ -183,6 +192,30 @@
         <button id="img-close" class="btn-icon" aria-label="Close">×</button>
       </div>
       <div id="img-gallery" class="img-gallery"></div>
+    </div>
+  </div>
+
+  <div id="ext-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="ext-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="ext-modal-title">Browser Extension (Zen / Firefox &amp; Chrome)</h3>
+        <button id="ext-close" class="btn-icon" aria-label="Close">×</button>
+      </div>
+      <p class="muted">Facebook Marketplace requires login and has no public search API. DealFinder uses your logged-in browser via the local <strong>DealFinder Sender</strong> extension.</p>
+      <ol class="ext-steps">
+        <li><strong>Zen Browser / Firefox:</strong> open <code>about:debugging#/runtime/this-firefox</code> and click <strong>Load Temporary Add-on…</strong></li>
+        <li>Select this file (note: temporary add-ons unload when Zen closes, so reload once per session):</li>
+      </ol>
+      <div class="copy-row">
+        <input id="ext-path" type="text" readonly value="\\wsl.localhost\Ubuntu\home\zm\DealFinder-AI\extension\manifest.json" />
+        <button type="button" id="ext-copy" class="btn">Copy</button>
+      </div>
+      <ol class="ext-steps" start="3">
+        <li>Click <strong>Search FB Marketplace</strong> on any hunt — scroll results or click items you like, and they stream here live. <em>(Chrome/Edge: use <code>chrome://extensions</code> → Developer mode → Load unpacked → select the <code>extension</code> folder.)</em></li>
+      </ol>
+      <div class="modal-actions">
+        <button type="button" id="ext-done" class="btn btn-primary">Got it</button>
+      </div>
     </div>
   </div>
 

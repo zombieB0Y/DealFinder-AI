@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -15,7 +16,12 @@ from app.config import load_config
 from app.db import Database
 from app.ranker import BUDGET_MULTIPLIER, JobManager
 from app.sources.ingest import ingest_pasted_text, ingest_payload
-from app.textparse import effective_keywords, keyword_tokens, matches_keywords
+from app.textparse import (
+    effective_keywords,
+    has_conflicting_spec,
+    keyword_tokens,
+    matches_keywords,
+)
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -48,6 +54,12 @@ def create_app() -> FastAPI:
     jobs = JobManager(db, ai)
 
     app = FastAPI(title="DealFinder-AI")
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
     app.state.config = cfg
     app.state.db = db
     app.state.ai = ai
@@ -179,14 +191,19 @@ def create_app() -> FastAPI:
         results = db.get_results(hunt_id)
         budget = hunt.get("budget_max")
         tokens = keyword_tokens(effective_keywords(hunt))
+        request_text = f"{hunt.get('query') or ''} {hunt.get('keywords') or ''}"
         counts = {"ranked": 0, "over_budget": 0, "off_topic": 0, "pending": 0}
         for item in results:
+            listing_text = f"{item.get('title') or ''} {str(item.get('description') or '')[:600]}"
             if item.get("analysis") is not None:
                 item["skip_reason"] = None
                 counts["ranked"] += 1
             elif budget and item.get("price") is not None and item["price"] > budget * BUDGET_MULTIPLIER:
                 item["skip_reason"] = "over_budget"
                 counts["over_budget"] += 1
+            elif has_conflicting_spec(request_text, listing_text):
+                item["skip_reason"] = "off_topic"
+                counts["off_topic"] += 1
             elif tokens and not matches_keywords(item, tokens):
                 item["skip_reason"] = "off_topic"
                 counts["off_topic"] += 1

@@ -12,6 +12,7 @@ from typing import Any, Callable
 import httpx
 
 from app.config import Config
+from app.textparse import has_conflicting_spec
 
 log = logging.getLogger("dealfinder.ai")
 
@@ -37,6 +38,7 @@ Strict rules:
 - Listing age (`posted_at` / `age_days` / `posted_label`): Prefer newer listings (posted within the last 1–2 weeks) with higher scores. Give older listings (>30 days, especially >60–120 days) a noticeably lower `overall` score and note them in `hidden_details` or `red_flags` since sellers often forget to remove sold items — advise confirming availability first.
 - Category (`category` field): If the buyer wants a standalone component (like RAM or GPU) and `category` is a full computer (`Ordinateurs portables`, `Ordinateurs de bureau`) or unrelated item, score `relevance <= 10, overall <= 10`.
 - Photos (`image_count`): If `image_count == 0`, mention no photos are attached.
+- Incompatible generation/model: NEVER assume a seller has a different generation/model in stock. If the buyer asks for DDR5 and the listing is DDR4 (or asks for iPhone 13 and the listing is iPhone 11, etc.), it is INCOMPATIBLE -> relevance <= 10, overall <= 10, suggested_offer_mad null, verdict starts with 'INCOMPATIBLE:'.
 - If the listing is not the requested item (different product, accessory only, real estate, cars, etc.): relevance <= 10, overall <= 10, suggested_offer_mad null.
 - Any scam signal (deposit/acompte/advance payment or bank transfer before viewing, refuses meeting, 'urgent voyage', price < 50% of market) -> overall <= 10, list each signal in red_flags, suggested_offer_mad null, verdict starts with 'AVOID:'.
 - overall should mainly reflect relevance and value; never give a high overall to a listing with serious red flags.
@@ -175,6 +177,25 @@ def _apply_scam_guardrail(result: dict[str, Any], text: str) -> dict[str, Any]:
         if "transfer" not in low_flags and "virement" not in low_flags:
             flags.append("Mentions bank transfer — never pay before inspecting the item")
         result["red_flags"] = flags
+    return result
+
+
+def _apply_spec_mismatch_guardrail(
+    result: dict[str, Any],
+    request_text: str,
+    listing_text: str,
+) -> dict[str, Any]:
+    """Deterministically reject conflicting hardware/model generations."""
+    reason = has_conflicting_spec(request_text, listing_text)
+    if not reason:
+        return result
+    result["relevance"] = min(int(result.get("relevance") or 0), 10)
+    result["overall"] = min(int(result.get("overall") or 0), 10)
+    result["suggested_offer_mad"] = None
+    flags = list(result.get("red_flags") or [])
+    if reason not in flags:
+        flags.insert(0, reason)
+    result["red_flags"] = flags
     return result
 
 
@@ -543,7 +564,10 @@ class AIClient:
             combined_text = "\n".join(
                 str(src_item.get(k) or "") for k in ("title", "description", "raw_text")
             )
+            request_text = f"{hunt.get('query') or ''} {hunt.get('keywords') or ''}"
+            listing_text = f"{src_item.get('title') or ''} {str(src_item.get('description') or '')[:600]}"
             res = _apply_scam_guardrail(res, combined_text)
+            res = _apply_spec_mismatch_guardrail(res, request_text, listing_text)
             results[eid] = _apply_freshness_adjustment(res, src_item.get("posted_at") or "")
         return results
 

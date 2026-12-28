@@ -10,7 +10,13 @@ from typing import Any
 from app.ai import AIClient, AIError
 from app.db import Database, content_hash
 from app.sources import avito
-from app.textparse import effective_keywords, keyword_tokens, matches_keywords, title_keyword_hits
+from app.textparse import (
+    effective_keywords,
+    has_conflicting_spec,
+    keyword_tokens,
+    matches_keywords,
+    title_keyword_hits,
+)
 
 log = logging.getLogger("dealfinder.ranker")
 
@@ -158,20 +164,27 @@ class JobManager:
 
         eff_kw = effective_keywords(hunt)
         tokens = keyword_tokens(eff_kw)
-        if tokens:
-            kept: list[dict[str, Any]] = []
-            off_topic = 0
-            for it in candidates:
-                if matches_keywords(it, tokens):
-                    kept.append(it)
-                else:
-                    off_topic += 1
-            if off_topic:
-                self._append_log(
-                    jid,
-                    f"Skipped {off_topic} off-topic listings (don't match keywords: {eff_kw}).",
-                )
-            candidates = kept
+        request_text = f"{hunt.get('query') or ''} {hunt.get('keywords') or ''}"
+        kept: list[dict[str, Any]] = []
+        off_topic = 0
+        incompatible = 0
+        for it in candidates:
+            listing_text = f"{it.get('title') or ''} {str(it.get('description') or '')[:600]}"
+            if has_conflicting_spec(request_text, listing_text):
+                incompatible += 1
+                continue
+            if tokens and not matches_keywords(it, tokens):
+                off_topic += 1
+                continue
+            kept.append(it)
+        if incompatible:
+            self._append_log(jid, f"Skipped {incompatible} incompatible generation/model listing(s).")
+        if off_topic:
+            self._append_log(
+                jid,
+                f"Skipped {off_topic} off-topic listings (don't match keywords: {eff_kw}).",
+            )
+        candidates = kept
 
         if not candidates:
             self._append_log(jid, "No matching listings left after filtering.")
