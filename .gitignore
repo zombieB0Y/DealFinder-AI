@@ -7,6 +7,8 @@ venv/
 # Local runtime artifacts
 seen_listings.db
 *.db
+*.db-shm
+*.db-wal
 *.sqlite
 *.sqlite3
 failed_parse.log
